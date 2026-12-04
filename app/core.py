@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
-from . import db, logic, modules, recurring
+from . import db, economy, logic, modules, recurring
 
 
 # ---------- helpers ----------
@@ -71,6 +71,16 @@ HABITS_ID = "habits"
 def habits_view(settings: dict) -> bool:
     """Is the Habits tab the one on screen?"""
     return bool(settings.get("habits_view")) and modules.enabled("habits", settings)
+
+
+# The Store tab: rewards bought with coins. A lens like Habits, and off with
+# the economy module rather than under a module of its own name.
+STORE_ID = "store"
+
+
+def store_view(settings: dict) -> bool:
+    """Is the Store tab the one on screen?"""
+    return bool(settings.get("store_view")) and modules.enabled("economy", settings)
 
 
 def all_tasks_view(settings: dict, projects: list[dict]) -> bool:
@@ -327,6 +337,7 @@ def state(project_id: str | None = None, xp_gained: int = 0) -> dict:
         # same reason: your routines are not one of the lists, so opening them
         # should not decide which list you come back to.
         "habits": habits_view(settings),
+        "store": store_view(settings),
         "alarm_tasks": alarm_tasks,
         # Levels ride along with every state read so a reload never shows a
         # stale bar. `gained` is only ever non-zero on the reply to the call
@@ -442,8 +453,9 @@ def finish(task_id: str, fields: dict | None = None) -> int:
             db.update_task(tid, {"status": "done"})
 
     gained = 0
+    coin_ratio = db.get_settings()["coin_ratio"]
     for tid, amount in awards:
-        db.award_xp(tid, amount)
+        db.award_xp(tid, amount, economy.coins_for(amount, coin_ratio))
         gained += amount
     # Last, once everything is marked done: finishing one occurrence of a
     # repeating job is what opens the next. Doing it here means the list, a

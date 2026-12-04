@@ -8,7 +8,7 @@
 const $ = (id) => document.getElementById(id);
 
 let state = { tasks: [], next_task_id: null, projects: [], active_project_id: null,
-              all_tasks: false, overview: false, habits: false,
+              all_tasks: false, overview: false, habits: false, store: false,
               alarm_tasks: [], xp: null };
 let settings = null;
 
@@ -45,7 +45,7 @@ try { tabView = JSON.parse(sessionStorage.getItem(VIEW_KEY) || "null"); } catch 
 
 function rememberView(s) {
   tabView = { project: s.active_project_id, all: !!s.all_tasks,
-              overview: !!s.overview, habits: !!s.habits };
+              overview: !!s.overview, habits: !!s.habits, store: !!s.store };
   try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(tabView)); } catch {}
 }
 
@@ -105,6 +105,9 @@ function applyState(newState) {
   // Habits are the exception: nothing a task does can change a routine, so
   // arriving on the tab is the only thing that has to fetch anything.
   refreshHabits(false);
+  // Coins come in with XP, so a finish is the only thing that moves the balance.
+  if (newState.xp?.gained) sto.stale = true;
+  refreshStore(false);
 }
 
 function flatten(tasks) {
@@ -168,6 +171,7 @@ function rootAncestor(task) {
 const ALL_TASKS_ID = "all";
 const OVERVIEW_ID = "overview";
 const HABITS_ID = "habits";
+const STORE_ID = "store";
 
 function renderTabs() {
   const strip = $("tab-strip");
@@ -175,6 +179,7 @@ function renderTabs() {
   const projects = state.projects || [];
   if (mod("overview")) strip.appendChild(overviewTab());
   if (mod("habits")) strip.appendChild(habitsTab());
+  if (mod("economy")) strip.appendChild(storeTab());
   // A second list is what makes "all of them" a thing worth asking for.
   if (projects.length > 1) strip.appendChild(allTab(projects));
   for (const project of projects) {
@@ -277,6 +282,16 @@ function habitsTab() {
   });
 }
 
+/* The Store. Like Habits, a lens over the lists: rewards are not in any list,
+ * so opening it leaves the list you were on where it was. */
+function storeTab() {
+  return lensTab({
+    id: STORE_ID, label: "Store", cls: "store-tab",
+    title: "Rewards you buy with the coins your finished work pays",
+    active: !!state.store,
+  });
+}
+
 /* The compiled tab. Not the lit one while the Overview is up: the list
  * underneath is still the compiled one, but it is not where you are. */
 function allTab(projects) {
@@ -284,7 +299,7 @@ function allTab(projects) {
   return lensTab({
     id: ALL_TASKS_ID, label: "All", cls: "all-tab",
     title: "Every project's tasks, compiled into one list",
-    active: !!state.all_tasks && !state.overview && !state.habits,
+    active: !!state.all_tasks && !state.overview && !state.habits && !state.store,
     count: open,
     countTitle: `${open} unfinished task${open === 1 ? "" : "s"} in total`,
   });
@@ -295,7 +310,7 @@ function projectTab(project) {
   // the one you are on — the list underneath is still remembered, but you are
   // not on it.
   const active = !state.all_tasks && !state.overview && !state.habits &&
-    project.id === state.active_project_id;
+    !state.store && project.id === state.active_project_id;
   // A lone tab has nothing to be reordered against, so it stays a plain tab.
   const reorderable = (state.projects || []).length > 1;
   const tab = document.createElement("div");
@@ -445,7 +460,7 @@ function switchToProjectAt(index) {
   const project = (state.projects || [])[index];
   // From a lens tab, Alt+N goes to that project even when it is the one
   // remembered underneath: there is somewhere to go either way.
-  if (project && (state.all_tasks || state.overview ||
+  if (project && (state.all_tasks || state.overview || state.store ||
                   project.id !== state.active_project_id))
     switchProject(project.id);
 }
@@ -3098,6 +3113,7 @@ function openSettings() {
   $("s-ai-start-times").checked = settings.ai_start_times;
   $("s-title-parsing").checked = settings.title_parsing !== false;
   $("s-title-parsing-ai").checked = settings.title_parsing_ai !== false;
+  $("s-coin-ratio").value = settings.coin_ratio ?? 1;
   $("s-stop-lead").value = settings.alarms.stop_lead;
   $("s-ready-lead").value = settings.alarms.ready_lead;
   $("s-go-lead").value = settings.alarms.go_lead;
@@ -3156,6 +3172,8 @@ async function saveSettings() {
     timer_style: $("s-timer-style").value,
     week_start: Number($("s-week-start").value),
     granularity: Number($("s-granularity").value),
+    coin_ratio: Number.isNaN(parseFloat($("s-coin-ratio").value))
+      ? settings.coin_ratio : Math.max(0, parseFloat($("s-coin-ratio").value)),
     manual_order: $("s-manual-order").checked,
     daily_budget_usd: Math.max(0, Number($("s-budget").value) || 0),
     workspace_id: $("s-workspace-id").value.trim(),
@@ -4146,6 +4164,7 @@ function wire() {
 
   wireOverview();
   wireHabits();
+  wireStore();
   wireHelp();
   wireChat();
 

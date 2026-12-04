@@ -73,6 +73,10 @@ DEFAULT_SETTINGS = {
                                # the two lenses below it, it sits over whichever
                                # list you were on rather than replacing it —
                                # routines are not tasks and live in no project
+    "store_view": False,       # the Store tab: rewards you buy with coins. A lens
+                               # like the two above it, so it never replaces one
+    "coin_ratio": 1.0,         # coins paid per XP a finished task earns. 1.0 is
+                               # one for one; the Economy settings change it
     "overview_view": False,    # the Overview tab: what every list adds up to,
                                # read as numbers rather than as tasks. Another
                                # lens, and it does not disturb the one above
@@ -105,7 +109,8 @@ DEFAULT_PROJECT_NAME = "Tasks"
 # keep switching each other's list. While a request carries a view, reads of
 # these keys see it, and writes to them update it as well as the stored
 # default, so the reply is drawn for the view the request just moved to.
-VIEW_KEYS = ("active_project", "all_tasks_view", "overview_view", "habits_view")
+VIEW_KEYS = ("active_project", "all_tasks_view", "overview_view", "habits_view",
+             "store_view")
 _view: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
     "adderall_view", default=None)
 
@@ -236,6 +241,22 @@ CREATE TABLE IF NOT EXISTS progress (
     xp         INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL,
     xp_formula INTEGER NOT NULL DEFAULT 0
+);
+-- Coins on hand. Paid in beside XP and taken out by the Store, and nothing
+-- else writes it, so it has a row of its own like `progress` does.
+CREATE TABLE IF NOT EXISTS wallet (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    coins      INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+-- The rewards in the Store. Buying one takes its price out of the wallet and
+-- keeps nothing: there is no inventory of what was bought.
+CREATE TABLE IF NOT EXISTS store_items (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    price      INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
 );
 -- Routines, and the days you actually did them. Deliberately nothing to do
 -- with tasks or series: a routine is never finished, has no estimate, no
@@ -1137,14 +1158,16 @@ def rescore_xp(pay, formula: int) -> int:
     return new_total
 
 
-def award_xp(task_id: str, amount: int) -> int:
+def award_xp(task_id: str, amount: int, coins: int = 0) -> int:
     """Pay `amount` out for finishing `task_id`, and hand back the new total.
 
     Both halves in one transaction: the task remembers what it paid, so it can
     never pay twice, and the running total is the only thing levels are read
     from, so it survives that task being edited, reopened or deleted later.
+    `coins` go into the wallet in the same transaction.
     """
     amount = max(0, int(amount))
+    coins = max(0, int(coins))
     ts = now_iso()
     with connect() as conn:
         conn.execute("UPDATE tasks SET xp_awarded = ? WHERE id = ?", (amount, task_id))
@@ -1154,8 +1177,87 @@ def award_xp(task_id: str, amount: int) -> int:
             "updated_at = excluded.updated_at",
             (amount, ts),
         )
+        conn.execute(
+            "INSERT INTO wallet (id, coins, updated_at) VALUES (1, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET coins = coins + excluded.coins, "
+            "updated_at = excluded.updated_at",
+            (coins, ts),
+        )
         row = conn.execute("SELECT xp FROM progress WHERE id = 1").fetchone()
     return int(row["xp"]) if row else 0
+
+
+# ---------- economy (coins, and the store they buy from) ----------
+
+def get_coins() -> int:
+    with connect() as conn:
+        row = conn.execute("SELECT coins FROM wallet WHERE id = 1").fetchone()
+    return int(row["coins"]) if row else 0
+
+
+def spend_coins(amount: int) -> bool:
+    """Take `amount` out of the wallet. False, and nothing taken, when there
+    are not that many. One UPDATE with the check in it, so two buys at once
+    cannot both spend the same coins."""
+    with connect() as conn:
+        cur = conn.execute(
+            "UPDATE wallet SET coins = coins - ?, updated_at = ? "
+            "WHERE id = 1 AND coins >= ?",
+            (amount, now_iso(), amount),
+        )
+        return cur.rowcount > 0
+
+
+def list_store_items() -> list[dict]:
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT id, name, price FROM store_items ORDER BY created_at, id"
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_store_item(item_id: str) -> dict | None:
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT id, name, price FROM store_items WHERE id = ?", (item_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def create_store_item(name: str, price: int) -> dict:
+    item_id = new_id()
+    ts = now_iso()
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO store_items (id, name, price, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (item_id, name, price, ts, ts),
+        )
+    return get_store_item(item_id)
+
+
+STORE_FIELDS = {"name", "price"}
+
+
+def update_store_item(item_id: str, fields: dict) -> dict | None:
+    cols = {k: v for k, v in fields.items() if k in STORE_FIELDS}
+    if not cols:
+        return get_store_item(item_id)
+    cols["updated_at"] = now_iso()
+    sets = ", ".join(f"{k} = ?" for k in cols)
+    with connect() as conn:
+        cur = conn.execute(
+            f"UPDATE store_items SET {sets} WHERE id = ?", [*cols.values(), item_id]
+        )
+        if cur.rowcount == 0:
+            return None
+    return get_store_item(item_id)
+
+
+def delete_store_item(item_id: str) -> bool:
+    with connect() as conn:
+        cur = conn.execute("DELETE FROM store_items WHERE id = ?", (item_id,))
+        return cur.rowcount > 0
 
 
 # ---------- habits (the things you do again) ----------

@@ -66,6 +66,8 @@ MODULES: tuple[Module, ...] = (
            "Stop / get ready / go cues, their event stream and webhooks."),
     Module("xp", "XP and levels", "Extras",
            "Finished work pays XP: the level bar, and confetti when you finish."),
+    Module("economy", "Coins and store", "Extras",
+           "🪙 Finished work pays coins too, and a store to spend them on rewards."),
     Module("sounds", "Sounds", "Extras",
            "Clicks, chimes and alarm tones."),
 )
