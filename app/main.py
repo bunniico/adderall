@@ -25,7 +25,7 @@ from starlette.routing import Route
 from . import (ai, clickup, core, db, events, logic, mcp_server, modules, queue,
                recurring, scheduler, title_parse)
 from .routes import (alarms, braindump, calendar, chat, estimates, focus, habits,
-                     help, magic_todo, overview, templates)
+                     help, magic_todo, overview, store, templates)
 from .routes import clickup as clickup_routes
 from .routes import recurring as recurring_routes
 
@@ -88,7 +88,8 @@ VIEW_HEADER = b"x-adderall-view"
 def _parse_view(raw: bytes) -> dict | None:
     """One browser tab's view, from `X-Adderall-View`.
 
-    JSON: {"project": id, "all": bool, "overview": bool, "habits": bool}.
+    JSON: {"project": id, "all": bool, "overview": bool, "habits": bool,
+    "store": bool}.
     Anything unreadable is treated as no header at all, so a bad value falls
     back to the stored view rather than failing the request.
     """
@@ -100,7 +101,8 @@ def _parse_view(raw: bytes) -> dict | None:
         return None
     view = {"all_tasks_view": bool(data.get("all")),
             "overview_view": bool(data.get("overview")),
-            "habits_view": bool(data.get("habits"))}
+            "habits_view": bool(data.get("habits")),
+            "store_view": bool(data.get("store"))}
     project = str(data.get("project") or "").strip()[:64]
     if project:
         view["active_project"] = project
@@ -449,7 +451,8 @@ def create_project(body: ProjectCreate):
     start filling in immediately, so no lens stays over the top of it."""
     project = db.create_project(body.name.strip() or "New project")
     db.update_settings({"active_project": project["id"], "all_tasks_view": False,
-                        "overview_view": False, "habits_view": False})
+                        "overview_view": False, "habits_view": False,
+                        "store_view": False})
     return core.state(project["id"])
 
 
@@ -506,7 +509,7 @@ def activate_project(project_id: str):
     open one: the tab underneath stays the list that adding, braindumping and
     a new task act on.
 
-    The Overview and Habits are the two that layer. Turning either on leaves
+    The Overview, Habits and Store are the three that layer. Turning any on leaves
     All alone, so the list you came from — a project's, or every project's —
     is the one still there when you leave; turning it off is what every other
     tab in the strip does on the way to being the tab you are on. They do turn
@@ -516,19 +519,28 @@ def activate_project(project_id: str):
     if project_id in (core.OVERVIEW_ID, core.HABITS_ID) and \
             not modules.enabled(project_id):
         raise HTTPException(404, modules.off_message(project_id))
+    if project_id == core.STORE_ID and not modules.enabled("economy"):
+        raise HTTPException(404, modules.off_message("economy"))
     if project_id == core.OVERVIEW_ID:
-        db.update_settings({"overview_view": True, "habits_view": False})
+        db.update_settings({"overview_view": True, "habits_view": False,
+                            "store_view": False})
         return core.state()
     if project_id == core.HABITS_ID:
-        db.update_settings({"habits_view": True, "overview_view": False})
+        db.update_settings({"habits_view": True, "overview_view": False,
+                            "store_view": False})
+        return core.state()
+    if project_id == core.STORE_ID:
+        db.update_settings({"store_view": True, "overview_view": False,
+                            "habits_view": False})
         return core.state()
     if project_id == core.ALL_TASKS_ID:
         db.update_settings({"all_tasks_view": True, "overview_view": False,
-                            "habits_view": False})
+                            "habits_view": False, "store_view": False})
         return core.state()
     core.require_project(project_id)
     db.update_settings({"active_project": project_id, "all_tasks_view": False,
-                        "overview_view": False, "habits_view": False})
+                        "overview_view": False, "habits_view": False,
+                        "store_view": False})
     return core.state(project_id)
 
 
@@ -896,8 +908,8 @@ app.include_router(templates.router)
 # Each module's routes, every one of them answering 404 while its module is
 # off. See `modules.py`.
 for module_routes in (clickup_routes, magic_todo, braindump, estimates, calendar,
-                      overview, habits, help, recurring_routes, focus, alarms,
-                      chat):
+                      overview, habits, store, help, recurring_routes, focus,
+                      alarms, chat):
     app.include_router(module_routes.router)
 
 

@@ -260,6 +260,25 @@
     </p>
   </section>
 
+  <!-- Store: rewards bought with coins. A lens over the lists like Habits, so
+       opening it leaves whichever list you were on exactly where it was. -->
+  <section id="store-view" class="store" hidden aria-label="Store">
+    <div class="hab-bar">
+      <div>
+        <h2>Store</h2>
+        <p id="sto-balance" class="ov-sub"></p>
+      </div>
+      <button id="sto-add" class="accent">＋ New reward</button>
+    </div>
+
+    <ul id="sto-list" class="sto-list"></ul>
+
+    <p id="sto-empty" class="empty-hint" hidden>
+      Nothing to buy yet.
+      <button id="sto-empty-add" class="accent">＋ Add a reward</button>
+    </p>
+  </section>
+
   <!-- Calendar: the one view that ignores the open tab, because "what is due
        this week" is a question about everything, not about one list. -->
   <section id="calendar-view" class="calendar" hidden aria-label="Calendar">
@@ -531,6 +550,25 @@
   </form>
 </dialog>
 
+<dialog id="modal-store">
+  <form method="dialog" class="modal-body">
+    <div class="modal-head"><h2 id="st-heading">New reward</h2>
+      <button type="button" class="ghost close" data-close>✕</button></div>
+
+    <label>What is it?
+      <input id="st-name" type="text" maxlength="120" required placeholder="A film">
+    </label>
+
+    <label>Price in coins
+      <input id="st-price" type="number" min="1" max="1000000" step="1" value="10">
+    </label>
+
+    <div class="modal-actions">
+      <button type="button" id="st-save" class="accent wide">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Thankless-task discard suggestion -->
 <dialog id="modal-thankless">
   <div class="modal-body">
@@ -599,6 +637,7 @@
       <button type="button" class="s-tab" role="tab" id="s-tab-alarms" data-tab="alarms" aria-controls="s-panel-alarms">⏰ Alarms &amp; timer</button>
       <button type="button" class="s-tab" role="tab" id="s-tab-sounds" data-tab="sounds" aria-controls="s-panel-sounds" data-module="sounds">🔉 Sounds</button>
       <button type="button" class="s-tab" role="tab" id="s-tab-clickup" data-tab="clickup" aria-controls="s-panel-clickup" data-module="clickup">🔄 ClickUp</button>
+      <button type="button" class="s-tab" role="tab" id="s-tab-economy" data-tab="economy" aria-controls="s-panel-economy" data-module="economy">🪙 Economy</button>
       <button type="button" class="s-tab" role="tab" id="s-tab-modules" data-tab="modules" aria-controls="s-panel-modules">🧩 Modules</button>
     </div>
 
@@ -785,6 +824,14 @@
       </fieldset>
     </section>
 
+    <section class="s-panel" role="tabpanel" id="s-panel-economy" aria-labelledby="s-tab-economy" data-tab="economy">
+      <fieldset class="s-group" data-module="economy">
+        <legend>🪙 Coins</legend>
+        <label>Coins for each XP <input id="s-coin-ratio" type="number" min="0" step="0.1" value="1"></label>
+        <p class="muted">1 pays one coin for every XP a finished task earns. 0.5 pays half as many. Applies from the next task you finish.</p>
+      </fieldset>
+    </section>
+
     <section class="s-panel" role="tabpanel" id="s-panel-modules" aria-labelledby="s-tab-modules" data-tab="modules">
       <!-- Which parts of the app are on. Built from the server's module list
            (see modules.py), so a new module needs no change here. Turning one
@@ -883,12 +930,13 @@
 <div id="toast" class="toast" hidden></div>
 <button id="btn-chat" class="chat-fab" data-module="ai_chat" title="Ask: questions about how the app works, or ask it to change your tasks" aria-label="Ask">💬</button>
 
-<!-- calendar.js, overview.js and habits.js first: app.js boots as it is
+<!-- calendar.js, overview.js, habits.js and store.js first: app.js boots as it is
      parsed, and that boot may open straight into any of them. -->
 <script src="motion.js"></script>
 <script src="calendar.js"></script>
 <script src="overview.js"></script>
 <script src="habits.js"></script>
+<script src="store.js"></script>
 <script src="help.js"></script>
 <script src="app.js"></script>
 </body>

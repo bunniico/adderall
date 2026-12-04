@@ -1883,3 +1883,19 @@ body.help-mode #project-tabs { display: none !important; }
   .help-nav { position: static; max-height: 180px; }
   .help-article { padding: 16px; }
 }
+
+/* The Store: rewards bought with coins, one row each. The name and its price,
+   then the three things you can do with a reward. */
+.store[hidden] { display: none; }
+.store { max-width: 1046px; margin: 0 auto; display: flex;
+  flex-direction: column; gap: 18px; }
+.sto-list { list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: 8px; }
+.sto-item {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--sunken);
+  padding: 10px 14px;
+}
+.sto-name { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere;
+  font: 500 14px/1.3 var(--sans); color: var(--text-bright); }
+.sto-price { font: 500 13px/1 var(--mono); color: var(--muted); white-space: nowrap; }

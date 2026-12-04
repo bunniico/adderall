@@ -76,6 +76,7 @@ ROUTES = [
     ("calendar", "get", "/api/calendar", None),
     ("overview", "get", "/api/overview", None),
     ("habits", "get", "/api/habits", None),
+    ("economy", "get", "/api/store", None),
     ("help", "get", "/api/help", None),
     ("recurring", "put", "/api/tasks/{id}/repeat", {"freq": "daily"}),
     ("focus", "get", "/api/focus", None),
